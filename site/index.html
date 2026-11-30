@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="description" content="WebGINSU: a flat-2D NFS Ginsu (.gin) engine simulator and synthesizer.">
+  <title>WebGINSU Simulator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230a0a0a'/%3E%3Cpath d='M10 38h8l5-18 8 30 7-24 6 12h10' fill='none' stroke='%23b7d75b' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css">
+  <script defer src="js/webginsu.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-main">Web<span>GINSU</span></div>
+        <div class="brand-row"><span class="brand-sub">Simulator</span><span class="brand-by">browser edition</span></div>
+      </div>
+      <div class="header-tools">
+        <button id="muteBtn" class="icon-btn" type="button" title="Mute">VOL</button>
+        <input id="masterVolume" type="range" min="0" max="100" step="1" value="100" aria-label="Master volume">
+        <output id="volumeOut" class="mono">100%</output>
+        <span id="fpsReadout" class="fps mono">60 FPS &middot; 0.0 ms</span>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <select id="engineSelect" class="control engine-select" aria-label="Engine"></select>
+      <select id="decelSelect" class="control" aria-label="Deceleration layer">
+        <option value="paired">Decel: paired</option>
+        <option value="off">Decel: off</option>
+      </select>
+      <select id="shiftPatternSelect" class="control" aria-label="Shift pattern"></select>
+      <button id="loadGinBtn" class="control" type="button">Load .gin</button>
+      <button id="savePresetBtn" class="control" type="button">Save preset</button>
+      <select id="profileSelect" class="control" aria-label="Profile">
+        <option value="none">No profile</option>
+      </select>
+      <button id="autoBtn" class="control toggle" type="button" aria-pressed="false">Auto</button>
+      <button id="dynoBtn" class="control toggle" type="button" aria-pressed="false">Dyno</button>
+      <button id="optionsBtn" class="control" type="button">Options</button>
+      <input id="ginFileInput" type="file" accept=".gin,application/octet-stream" hidden>
+    </div>
+
+    <div id="engineLine" class="engine-line">Loading engine&hellip;</div>
+
+    <main class="sim-layout">
+      <section class="left-column">
+        <section class="panel engine-panel">
+          <div class="panel-title-row">
+            <h2>ENGINE VISUALIZATION</h2>
+            <span id="engineSpec" class="spec mono">V8 &middot; 90&deg; V</span>
+          </div>
+          <div class="config-row">
+            <label for="configSelect">Config:</label>
+            <select id="configSelect" class="control small">
+              <option value="auto">auto</option>
+              <option value="V8">V8</option>
+              <option value="Inline-4">Inline-4</option>
+              <option value="Inline-6">Inline-6</option>
+              <option value="Flat-6">Flat-6</option>
+            </select>
+          </div>
+          <canvas id="engineCanvas" width="1040" height="500" aria-label="Engine visualization"></canvas>
+        </section>
+
+        <div class="bottom-left">
+          <section class="panel gauge-panel">
+            <div class="panel-title-row">
+              <h2>GAUGES</h2>
+              <button id="gaugesBtn" class="small-btn" type="button">Gauges</button>
+            </div>
+            <canvas id="gaugeCanvas" width="620" height="520" aria-label="RPM and boost gauges"></canvas>
+            <div class="digital-strip">
+              <div><strong id="rpmValue">0</strong><span>rpm</span></div>
+              <div><strong id="gearValue">N</strong><span>gear</span></div>
+              <div><strong id="speedValue">0</strong><span>km/h</span></div>
+            </div>
+            <div class="scope-block">
+              <div class="scope-label"><span>OUTPUT WAVEFORM</span><span id="scopeLevel" class="mono">idle</span></div>
+              <canvas id="scopeCanvas" width="620" height="160" aria-label="Live output waveform"></canvas>
+            </div>
+          </section>
+
+          <section class="drive-controls">
+            <button id="startBtn" class="start-btn" type="button">Start engine</button>
+            <div id="gearGrid" class="gear-grid" aria-label="Gear selector">
+              <button type="button" data-gear="0" class="gear active">N</button>
+              <button type="button" data-gear="1" class="gear">1</button>
+              <button type="button" data-gear="2" class="gear">2</button>
+              <button type="button" data-gear="3" class="gear">3</button>
+              <button type="button" data-gear="4" class="gear">4</button>
+              <button type="button" data-gear="5" class="gear">5</button>
+              <button type="button" data-gear="6" class="gear">6</button>
+              <button type="button" data-gear="-1" class="gear">R</button>
+            </div>
+            <div class="shift-buttons">
+              <button id="downBtn" type="button">Down</button>
+              <button id="upBtn" type="button">Up</button>
+            </div>
+            <button id="n2oBtn" class="n2o-btn" type="button">N2O 100%</button>
+            <div class="hold-row">
+              <button id="brakeBtn" class="hold-btn" type="button">hold<br><b>Brake</b></button>
+              <button id="throttleBtn" class="hold-btn" type="button">hold<br><b>Throttle</b></button>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="right-column">
+        <nav class="tabs" id="tabs" aria-label="Sound controls">
+          <button type="button" class="tab active" data-tab="sound">Sound</button>
+          <button type="button" class="tab" data-tab="effects">Effects</button>
+          <button type="button" class="tab" data-tab="pitch">Pitch</button>
+          <button type="button" class="tab" data-tab="carbon">Carbon ENG</button>
+          <button type="button" class="tab" data-tab="shift">Shift</button>
+          <button type="button" class="tab" data-tab="mix">Mix &amp; Export</button>
+        </nav>
+
+        <div class="tab-stack">
+          <section class="panel tab-panel active" data-panel="sound">
+            <div class="tab-title-row">
+              <h2>EQUALIZER</h2>
+              <div class="inline-controls">
+                <select id="eqPreset" class="control small">
+                  <option>Flat</option>
+                  <option>Bass</option>
+                  <option>Mid</option>
+                  <option>Treble</option>
+                  <option>V-shape</option>
+                </select>
+                <button id="eqOnBtn" class="toggle on" type="button" aria-pressed="true">EQ on</button>
+              </div>
+            </div>
+            <canvas id="eqCanvas" width="1400" height="180" aria-label="EQ response"></canvas>
+            <div id="eqBands" class="eq-bands"></div>
+
+            <div class="tab-title-row spaced">
+              <h2>ENGINE BOOST</h2>
+              <div class="inline-controls">
+                <label>Amount <input id="boostAmount" type="range" min="0" max="100" step="1" value="60"><output id="boostOut" class="mono">60%</output></label>
+                <button id="boostBtn" class="toggle" type="button" aria-pressed="false">Off</button>
+              </div>
+            </div>
+            <p class="note">Engine Boost locks onto the firing harmonics at the current rpm, lifts them above the recording and pushes down competing bands. A compressor keeps the note up front.</p>
+          </section>
+
+          <section class="panel tab-panel" data-panel="effects" hidden>
+            <div class="tab-title-row">
+              <h2>STUDIO EFFECTS</h2>
+              <div class="inline-controls">
+                <button id="hqBtn" class="toggle on" type="button" aria-pressed="true">HQ</button>
+                <button id="allFxOffBtn" class="control small" type="button">All off</button>
+              </div>
+            </div>
+            <div class="fx-grid">
+              <article class="fx-card">
+                <div class="fx-head"><label class="check"><input id="fxChorusOn" type="checkbox" checked> Chorus</label><select id="fxChorusPreset" class="control small"><option>Wide</option><option>Lush</option><option>Slow</option></select></div>
+                <label class="fx-row">Rate <input id="fxChorusRate" type="range" min="0.1" max="6" step="0.1" value="0.8"><output class="mono">0.8</output></label>
+                <label class="fx-row">Depth <input id="fxChorusDepth" type="range" min="0" max="100" step="1" value="35"><output class="mono">35%</output></label>
+                <label class="fx-row">Mix <input id="fxChorusMix" type="range" min="0" max="100" step="1" value="25"><output class="mono">25%</output></label>
+              </article>
+              <article class="fx-card">
+                <div class="fx-head"><label class="check"><input id="fxFlangerOn" type="checkbox"> Flanger</label><select id="fxFlangerPreset" class="control small"><option>Jet</option><option>Slow</option><option>Deep</option></select></div>
+                <label class="fx-row">Rate <input id="fxFlangerRate" type="range" min="0.05" max="3" step="0.05" value="0.35"><output class="mono">0.35</output></label>
+                <label class="fx-row">Depth <input id="fxFlangerDepth" type="range" min="0" max="100" step="1" value="50"><output class="mono">50%</output></label>
+                <label class="fx-row">Mix <input id="fxFlangerMix" type="range" min="0" max="100" step="1" value="30"><output class="mono">30%</output></label>
+              </article>
+              <article class="fx-card">
+                <div class="fx-head"><label class="check"><input id="fxEchoOn" type="checkbox"> Echo</label><select id="fxEchoPreset" class="control small"><option>Tunnel</option><option>Slap</option><option>Long</option></select></div>
+                <label class="fx-row">Time <input id="fxEchoTime" type="range" min="30" max="700" step="1" value="220"><output class="mono">220 ms</output></label>
+                <label class="fx-row">Feedback <input id="fxEchoFeedback" type="range" min="0" max="85" step="1" value="28"><output class="mono">28%</output></label>
+                <label class="fx-row">Mix <input id="fxEchoMix" type="range" min="0" max="100" step="1" value="18"><output class="mono">18%</output></label>
+              </article>
+              <article class="fx-card">
+                <div class="fx-head"><label class="check"><input id="fxReverbOn" type="checkbox"> Reverb</label><select id="fxReverbPreset" class="control small"><option>Room</option><option>Hall</option><option>Garage</option></select></div>
+                <label class="fx-row">Size <input id="fxReverbSize" type="range" min="0" max="100" step="1" value="42"><output class="mono">42%</output></label>
+                <label class="fx-row">Damp <input id="fxReverbDamp" type="range" min="0" max="100" step="1" value="55"><output class="mono">55%</output></label>
+                <label class="fx-row">Mix <input id="fxReverbMix" type="range" min="0" max="100" step="1" value="15"><output class="mono">15%</output></label>
+              </article>
+            </div>
+            <p class="note">Stereo studio effects after EQ and Engine Boost. Effects are live only; a reverb or echo tail cannot loop inside one engine cycle.</p>
+          </section>
+
+          <section class="panel tab-panel" data-panel="pitch" hidden>
+            <div class="tab-title-row">
+              <h2>ENGINE PITCH</h2>
+              <div class="inline-controls">
+                <select id="pitchMode" class="control small">
+                  <option value="sync">ABK-synced (GINTool rebuild)</option>
+                  <option value="gin">GIN only</option>
+                </select>
+                <select id="pitchPreset" class="control small">
+                  <option>Flat</option>
+                  <option>+2 oct</option>
+                  <option>+1 oct</option>
+                  <option>0 oct</option>
+                  <option>-1 oct</option>
+                </select>
+                <button id="pitchReset" class="control small" type="button">Reset</button>
+              </div>
+            </div>
+            <div class="pitch-meta">
+              <label>Base pitch <input id="basePitch" type="range" min="-24" max="24" step="1" value="0"></label>
+              <output id="pitchReadout" class="mono">+0.0 st &middot; 0.00 oct &middot; x1.00 at 1031 rpm</output>
+            </div>
+            <canvas id="pitchCanvas" width="1400" height="360" aria-label="Pitch curve"></canvas>
+            <p class="note">The curve sets pitch for each rpm over the GIN file's own rpm range (12 semitones = 1 octave). Drag a point to move it, tap empty space to add one, double-tap a point to remove it. The live preview and exported files use this curve.</p>
+          </section>
+
+          <section class="panel tab-panel" data-panel="carbon" hidden>
+            <div class="tab-title-row">
+              <h2>NFS CARBON &middot; ENG</h2>
+              <div class="inline-controls">
+                <button id="carbonOnBtn" class="toggle" type="button" aria-pressed="false">ENG on</button>
+                <button id="carbonLoadBtn" class="control small" type="button">Load ENG .gin&hellip;</button>
+                <button id="carbonRemoveBtn" class="control small" type="button">Remove</button>
+                <input id="carbonFileInput" type="file" accept=".gin" hidden>
+              </div>
+            </div>
+            <div class="form-grid">
+              <label>Engine (en) <select id="carbonEngineSelect" class="control"></select></label>
+              <label>Decel <select id="carbonDecelSelect" class="control"><option value="paired">paired</option><option value="off">off</option></select></label>
+            </div>
+            <p id="carbonNote" class="note">No ENG sound: only the exhaust GIN plays. Pick a Carbon engine layer to hear the engine from the front.</p>
+            <div class="camera-row">
+              <span>Camera</span>
+              <button type="button" data-camera="Bumper">Bumper</button>
+              <button type="button" data-camera="Hood">Hood</button>
+              <button type="button" data-camera="Chase" class="active">Chase</button>
+              <button type="button" data-camera="Far chase">Far chase</button>
+              <label>Exhaust - Engine <input id="carbonBalance" type="range" min="0" max="100" step="1" value="50"><output id="carbonBalanceOut" class="mono">50 / 50</output></label>
+            </div>
+            <label class="slider-row">ENG crank phase <input id="carbonPhase" type="range" min="0" max="360" step="1" value="0"><output id="carbonPhaseOut" class="mono">0&deg;</output></label>
+
+            <div class="tab-title-row spaced"><h2>CARBON EXPORT</h2></div>
+            <div class="form-grid">
+              <label>Car # <input id="carbonCar" class="control" type="text" inputmode="numeric" value="0"></label>
+              <label>Suffix <input id="carbonSuffix" class="control" type="text" placeholder="optional, e.g. nfs07cg"></label>
+            </div>
+            <div id="carbonFilenames" class="filename-line mono">veh_00_en_acl.gin &middot; veh_00_en_dcl.gin &middot; veh_00_ex_acl.gin &middot; veh_00_ex_dcl.gin</div>
+            <div class="export-grid">
+              <button id="exportEngAccel" type="button">Export ENG accel</button>
+              <button id="exportEngDecel" type="button">Export ENG decel</button>
+              <button id="exportExhAccel" type="button">Export EXH accel</button>
+              <button id="exportExhDecel" type="button">Export EXH decel</button>
+            </div>
+            <p class="note">Carbon gives each car two Ginsu pairs: en (engine, heard from the front) and ex (exhaust, heard from behind). The engine layer and exhaust layer are exported together at the same rpm and crank angle, so they stay locked in pitch and speed.</p>
+          </section>
+
+          <section class="panel tab-panel" data-panel="shift" hidden>
+            <div class="tab-title-row">
+              <h2>SHIFT PATTERN</h2>
+              <div class="inline-controls">
+                <button id="tryShiftBtn" class="control small" type="button">Try a shift</button>
+                <button id="shiftImportBtn" class="control small" type="button">Import UG2 .ini&hellip;</button>
+                <button id="shiftExportBtn" class="control small" type="button">Export UG2 .ini</button>
+                <button id="shiftDeleteBtn" class="control small" type="button">Delete</button>
+                <input id="shiftFileInput" type="file" accept=".ini,.txt" hidden>
+              </div>
+            </div>
+            <div id="shiftPatternLine" class="pattern-line">Snappy &middot; MW-style pattern (curves for the upshift)</div>
+            <div id="shiftFields" class="shift-fields"></div>
+            <p class="note">Every value is shown with its NFS-VltEd name. The downshift values match the VLT record one for one; editing a built-in pattern makes a custom copy.</p>
+          </section>
+
+          <section class="panel tab-panel" data-panel="mix" hidden>
+            <div class="tab-title-row">
+              <h2>GINSU MIX &middot; EXPORT</h2>
+              <div class="inline-controls">
+                <button id="mixLoadB" class="control small" type="button">Load exhaust 2&hellip;</button>
+                <button id="mixLoadC" class="control small" type="button">Load engine&hellip;</button>
+                <input id="mixBFile" type="file" accept=".gin" hidden>
+                <input id="mixCFile" type="file" accept=".gin" hidden>
+              </div>
+            </div>
+            <div class="mix-row main-mix">
+              <span>A &middot; exhaust 1 (main): <b id="mixAName">engine</b></span>
+              <input id="mixALevel" type="range" min="0" max="100" step="1" value="100">
+              <output id="mixALevelOut" class="mono">100%</output>
+            </div>
+            <div class="mix-card">
+              <div class="mix-row">
+                <label>B &middot; exhaust 2 <select id="mixBSelect" class="control small"></select></label>
+                <label>Level B <input id="mixBLevel" type="range" min="0" max="100" step="1" value="100"><output id="mixBLevelOut" class="mono">100%</output></label>
+              </div>
+              <label class="slider-row">B crank phase <input id="mixBPhase" type="range" min="0" max="360" step="1" value="0"><output id="mixBPhaseOut" class="mono">0&deg;</output></label>
+            </div>
+            <div class="mix-card">
+              <div class="mix-row">
+                <label>C &middot; engine <select id="mixCSelect" class="control small"></select></label>
+                <label>Level C <input id="mixCLevel" type="range" min="0" max="100" step="1" value="100"><output id="mixCLevelOut" class="mono">100%</output></label>
+              </div>
+              <label class="slider-row">C crank phase <input id="mixCPhase" type="range" min="0" max="360" step="1" value="0"><output id="mixCPhaseOut" class="mono">0&deg;</output></label>
+            </div>
+            <div class="check-row">
+              <label class="check"><input id="bakeTxt" type="checkbox" checked> also save a .txt with the min / max RPM</label>
+              <label class="check"><input id="bakeEq" type="checkbox"> bake EQ + Engine Boost into the file</label>
+              <label class="check"><input id="bakePitch" type="checkbox" checked> bake Engine Pitch into the file</label>
+            </div>
+            <div class="filename-grid">
+              <input id="mixAccelName" class="control mono" type="text" value="GIN_Custom.gin">
+              <button id="exportAccelBtn" type="button">Export accel .gin</button>
+              <input id="mixDecelName" class="control mono" type="text" value="GIN_Custom_DCL.gin">
+              <button id="exportDecelBtn" type="button">Export decel .gin</button>
+            </div>
+            <p class="note">A and B are exhaust sounds, C is the engine sound. All layers use the same rpm and crank angle, so they stay locked in pitch and speed. Effects are not baked in.</p>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span id="status" class="status mono" role="status">Ready</span>
+      <span class="help">Sound is played in real time. Use throttle / brake, shift gears, and drag a .gin anywhere to load it.</span>
+    </footer>
+  </div>
+
+  <div id="gaugesModal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head"><h2>GAUGES</h2><button class="close-btn" type="button" data-close="gaugesModal">&times;</button></div>
+      <div class="form-grid">
+        <label>Style <select id="gaugeStyle" class="control"><option value="classic">Classic</option><option value="neon">Neon</option></select></label>
+        <label>Units <select id="gaugeUnits" class="control"><option value="kmh">km/h</option><option value="mph">mph</option></select></label>
+      </div>
+      <label class="check"><input id="gaugeBlur" type="checkbox" checked> Needle motion blur</label>
+      <button id="gaugeReset" class="control" type="button">Reset gauges</button>
+    </div>
+  </div>
+
+  <div id="optionsModal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head"><h2>OPTIONS</h2><button class="close-btn" type="button" data-close="optionsModal">&times;</button></div>
+      <label class="check"><input id="optFps" type="checkbox" checked> Show FPS</label>
+      <label class="check"><input id="optMotion" type="checkbox" checked> Motion blur</label>
+      <label class="check"><input id="optAutoStart" type="checkbox"> Start audio with auto</label>
+      <div class="modal-actions">
+        <button id="resetSettings" class="control" type="button">Reset settings</button>
+        <button class="control primary" type="button" data-close="optionsModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+</body>
+</html>
